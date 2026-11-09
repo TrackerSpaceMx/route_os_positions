@@ -25,7 +25,7 @@ class GatewayPackets:
             print("Error processing gateway message: ",err)
 
     @staticmethod
-    def parse_position(message: dict,trip_id,route_id) -> dict | None:
+    def parse_position(message: dict,trip_id,route_id,account_id) -> dict | None:
         try:
             if message.get("ras_eve_gps_status") != "1":        
                 return None
@@ -41,7 +41,8 @@ class GatewayPackets:
                 "device_time": datetime.strptime(message["ras_eve_data_gps"], "%d/%m/%Y %H:%M:%S"),
                 "ignition": message.get("ras_eve_ignicao") == "1",
                 "trip_id": trip_id,
-                "route_id":route_id
+                "route_id":route_id,
+                "account_id":account_id
             }
         except (KeyError, ValueError, TypeError):
             return None
@@ -56,12 +57,10 @@ class GatewayPackets:
                     continue
                 if ras_vei_placa in self._trip_by_plate:
                     trip_found = self._trip_by_plate[ras_vei_placa]
-                    position_parsed = GatewayPackets.parse_position(position, trip_found[0]["trip_id"], trip_found[0]["route_id"])
+                    position_parsed = GatewayPackets.parse_position(position, trip_found[0]["trip_id"], trip_found[0]["route_id"],trip_found[0]["account_id"])
                     position_insertion = await self.__dbOperations.insert_position_data(position_parsed)
 
 
-                    
-                    
 
 
     async def handle_event_packet(self, message):

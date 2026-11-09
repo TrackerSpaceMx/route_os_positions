@@ -889,12 +889,14 @@ class MysqlOperations:
         f_plate: str | None = None,
         f_driver: str | None = None,
         f_status: str | None = None,
-        f_date: str | None = None,   
+        f_date: str | None = None,
         f_q: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple:
         try:
+            HIDE_AFTER_MIN = 30
+
             where_clauses = []
             filter_params: list = []
 
@@ -923,6 +925,14 @@ class MysqlOperations:
 
             outer_where = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
+            def visible(alias: str) -> str:
+                return f"""{alias}.deleted_at IS NULL
+                    AND (
+                        {alias}.status IN ('scheduled', 'in_progress')
+                        OR ({alias}.status IN ('completed', 'cancelled')
+                            AND {alias}.updated_at >= NOW() - INTERVAL {HIDE_AFTER_MIN} MINUTE)
+                    )"""
+
             query = f"""
                 SELECT *
                 FROM (
@@ -947,13 +957,13 @@ class MysqlOperations:
                         t.protocol_profile_id,
                         pp.name                                                          AS protocol_name,
 
-                        COALESCE(s.scheduled_at, r.scheduled_departure)                 AS scheduled_departure,
+                        t.scheduled_departure                                            AS scheduled_departure,
                         s.real_departure,
                         s.eta_planned,
                         COALESCE(ls.eta_estimated, s.eta_planned)                       AS eta,
                         TIMESTAMPDIFF(
                             MINUTE,
-                            COALESCE(s.scheduled_at, r.scheduled_departure),
+                            t.scheduled_departure,
                             s.real_departure
                         )                                                                AS departure_delay_min,
                         COALESCE(s.delayed_stops, 0)                                    AS delayed_stops,
@@ -970,10 +980,18 @@ class MysqlOperations:
                         COALESCE(ev.open_events, 0)                                     AS open_events,
 
                         CASE
+                            WHEN t.status = 'completed'            THEN 'completed'
+                            WHEN t.status = 'cancelled'            THEN 'cancelled'
                             WHEN t.status = 'scheduled'            THEN 'pending'
                             WHEN COALESCE(ev.risk_score, 0) >= 50  THEN 'at_risk'
                             ELSE COALESCE(ls.phase, 'in_progress')
                         END                                                              AS display_status,
+
+                        -- Minutos que faltan para ocultar el viaje (solo completados/cancelados)
+                        CASE
+                            WHEN t.status IN ('completed', 'cancelled')
+                            THEN GREATEST(0, {HIDE_AFTER_MIN} - TIMESTAMPDIFF(MINUTE, t.updated_at, NOW()))
+                        END                                                              AS hide_in_min,
 
                         (COALESCE(s.delayed_stops, 0) = 0)                              AS on_schedule
 
@@ -991,15 +1009,13 @@ class MysqlOperations:
                         JOIN route_os_trip_assignments a
                         ON a.id         = e.trip_assignment_id
                         AND a.account_id = %s
-                        AND a.deleted_at IS NULL
-                        AND a.status IN ('scheduled', 'in_progress')
+                        AND {visible('a')}
                         WHERE e.resolved_at IS NULL
                         GROUP BY e.trip_assignment_id
                     ) ev ON ev.trip_assignment_id = t.id
 
                     LEFT JOIN (
                         SELECT l.trip_assignment_id,
-                            MAX(CASE WHEN l.sequence_order = 1 THEN l.expected_arrival END) AS scheduled_at,
                             MAX(CASE WHEN l.sequence_order = 1 THEN l.actual_departure  END) AS real_departure,
                             MAX(l.expected_arrival)            AS eta_planned,
                             SUM(l.status = 'delayed')          AS delayed_stops,
@@ -1010,18 +1026,18 @@ class MysqlOperations:
                             SELECT a.id
                             FROM route_os_trip_assignments a
                             WHERE a.account_id = %s
-                            AND a.deleted_at IS NULL
-                            AND a.status IN ('scheduled', 'in_progress')
+                            AND {visible('a')}
                         )
                         GROUP BY l.trip_assignment_id
                     ) s ON s.trip_assignment_id = t.id
 
                     WHERE t.account_id = %s
-                    AND t.deleted_at IS NULL
-                    AND t.status IN ('scheduled', 'in_progress')
+                    AND {visible('t')}
                 ) v
                 {outer_where}
-                ORDER BY v.risk_score DESC, v.scheduled_departure ASC
+                ORDER BY (v.trip_status IN ('completed', 'cancelled')) ASC,
+                        v.risk_score DESC,
+                        v.scheduled_departure ASC
                 LIMIT %s OFFSET %s
             """
             params = (account_id, account_id, account_id, *filter_params, limit, offset)

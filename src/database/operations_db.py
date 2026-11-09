@@ -66,7 +66,15 @@ class OperationsDB:
                         update_point_response = await self.__mysqlOperations.update_route_os_trip_stops_log_point(id_to_update)
                     else:
                         print("OUTISDE THE POINT")
+                else:
+                    print("ALL WAYPOINTS COMPLETED")
+                    trip_id = points_information["trip_id"]
+                    account_id = points_information["account_id"]
+                    print("PRINT_TO_UPDATE: ",trip_id)
+                    trip_status_update = await self.__mysqlOperations.update_trip_status(account_id,trip_id,"completed")
+                    print("TRIP UPDSTE RESPONSE: ",trip_status_update)
 
 
         except Exception as err:
             print("Error validating if the vehicle cross a point:",err)
+            return None
