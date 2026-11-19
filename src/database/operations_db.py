@@ -25,6 +25,8 @@ class OperationsDB:
             position_insertion_response = await self.__mysqlOperations.insert_trip_live_state(payload)
             if position_insertion_response:
                 geofence_validation = await self.validate_if_cross_a_point(payload)
+                if geofence_validation:
+                    return geofence_validation
                
         except Exception as err:
             print("Error inserting position data:",err)
@@ -70,11 +72,16 @@ class OperationsDB:
                     print("ALL WAYPOINTS COMPLETED")
                     trip_id = points_information["trip_id"]
                     account_id = points_information["account_id"]
-                    print("PRINT_TO_UPDATE: ",trip_id)
                     trip_status_update = await self.__mysqlOperations.update_trip_status(account_id,trip_id,"completed")
                     print("TRIP UPDSTE RESPONSE: ",trip_status_update)
+                    trip_to_delete = {"message_type":"delete_trip","message":points_information}
+                    return trip_to_delete
 
 
         except Exception as err:
             print("Error validating if the vehicle cross a point:",err)
             return None
+
+    async def update_driver_status_in_table(self,account_id,driver_id): 
+        release_driver = await self.__mysqlOperations.update_driver_status(account_id,0,driver_id)
+        return release_driver

@@ -59,8 +59,27 @@ class GatewayPackets:
                     trip_found = self._trip_by_plate[ras_vei_placa]
                     position_parsed = GatewayPackets.parse_position(position, trip_found[0]["trip_id"], trip_found[0]["route_id"],trip_found[0]["account_id"])
                     position_insertion = await self.__dbOperations.insert_position_data(position_parsed)
-
-
+                    if position_insertion:
+                        type_message = position_insertion["message_type"]
+                        if type_message == "delete_trip":
+                            trip_information = position_insertion["message"]
+                            trip_information_plate = trip_information["plate"]
+                            trip_information_id = trip_information["trip_id"]
+                            if trip_information_plate in self._trip_by_plate:
+                                trip_found = False
+                                for trip in self._trip_by_plate[trip_information_plate]:
+                                    trip_id = trip["trip_id"]
+                                    if trip_id == trip_information_id:
+                                        trip_found = True
+                                        break
+                                if trip_found:
+                                    hash_to_delete = self._trip_by_plate[trip_information_plate][0]
+                                    account_id_to_update = hash_to_delete["account_id"]
+                                    driver_id_to_update = hash_to_delete["driver_id"]
+                                    update_driver_status = await self.__dbOperations.update_driver_status_in_table(account_id_to_update,driver_id_to_update)
+                                    delete_result = self._trip_by_plate.pop(trip_information_plate,None)
+                                    if delete_result:
+                                        print("Trip deleted from hash: ",trip_information_plate, "ID:", trip_information_id)
 
 
     async def handle_event_packet(self, message):
@@ -84,6 +103,7 @@ class GatewayPackets:
             "route_id": message.get("route_id"),
             "client_id": message.get("client"),
             "client_name": message.get("client_name"),
+            "driver_id":message.get("driver_id")
         })
 
 
