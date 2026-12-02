@@ -18,15 +18,15 @@ async def process_message(message: aio_pika.abc.AbstractIncomingMessage):
 
 
 async def start_consumer(queue_name):
-    # connection = await aio_pika.connect_robust(
-    #     host=Config.rabbitHost,
-    #     port=Config.rabbitPort,
-    #     login=Config.rabbitUser,
-    #     password=Config.rabbitPass,
-    #     virtualhost="/",
-    # )
-    connection = await aio_pika.connect_robust(host="localhost")
-
+    connection = await aio_pika.connect_robust(
+        host=Config.RABBIT_HOST,
+        port=Config.RABBIT_PORT,
+        login=Config.RABBIT_USER,
+        password=Config.RABBIT_PASSWORD,
+        virtualhost="/",
+    )
+    # connection = await aio_pika.connect_robust(host="localhost")
+    load_trips_already_started = await gateway_process.load_already_started_trips()
     async with connection:
         channel = await connection.channel()
         await channel.set_qos(prefetch_count=10)

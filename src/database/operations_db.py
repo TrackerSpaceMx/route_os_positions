@@ -1,7 +1,7 @@
 from database.mysql_operations import MysqlOperations
 from database.rabbit_operations import RabbitOperations
 import bcrypt
-from datetime import timedelta
+from datetime import timedelta,datetime
 import json
 import uuid
 import math
@@ -85,3 +85,36 @@ class OperationsDB:
     async def update_driver_status_in_table(self,account_id,driver_id): 
         release_driver = await self.__mysqlOperations.update_driver_status(account_id,0,driver_id)
         return release_driver
+
+    
+    async def load_trips(self):
+        trips_started_response  =await self.__mysqlOperations.select_trips_started()
+        
+        if not trips_started_response:
+             return None
+         
+        if len(trips_started_response)<= 0:
+            return None
+        trips_started =[]
+        
+        for trip in trips_started_response:
+            trip_structured = {"trip_id":trip[0],"account_id":trip[1],"vehicle_name":trip[2],"vehicle_plate":trip[3],"route_id":trip[5],"client_name":trip[6],"client":trip[7], "driver_id": trip[8]}
+            trips_started.append(trip_structured)
+        return trips_started
+
+
+    
+    async def activate_trips_not_started(self):
+        trips_not_started = await self.__mysqlOperations.select_trips_not_started()
+        
+        if not trips_not_started:
+            return
+        now = datetime.now()
+        for trip in trips_not_started:
+            date_to_start = trip[15]
+            trip_id  = trip[0]
+            account_id = trip[2]
+            
+            if date_to_start <= now:
+                print("Trip started: ",trip_id)
+                updare_result = await self.__mysqlOperations.update_trip_status(account_id,trip_id,"in_progress")

@@ -23,6 +23,28 @@ class GatewayPackets:
                 
         except Exception as err:
             print("Error processing gateway message: ",err)
+    
+    async def load_already_started_trips(self):
+        try:
+            trips_to_laod = await self.__dbOperations.load_trips()
+            if not trips_to_laod:
+                pass
+                
+            if isinstance(trips_to_laod,list) and len(trips_to_laod)>0:
+                for trip in trips_to_laod:
+                    insert_trip = await self.handle_new_trip_packet(trip)
+                print("TRIPS LOADED CORRECTLY:" ,trips_to_laod)
+        except Exception as err:
+            print("Error loading the trips:",err)
+        
+    
+    async def start_trips_by_time(self):
+        try:
+            print("HERE TO START TRIPS")
+            await self.__dbOperations.activate_trips_not_started()
+        except Exception as err:
+            print("Error starting trips: ",err)
+    
 
     @staticmethod
     def parse_position(message: dict,trip_id,route_id,account_id) -> dict | None:
@@ -105,6 +127,5 @@ class GatewayPackets:
             "client_name": message.get("client_name"),
             "driver_id":message.get("driver_id")
         })
-
 
 

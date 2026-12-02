@@ -1092,6 +1092,8 @@ class MysqlOperations:
 
     async def update_trip_status(self, account_id: str, trip_id: str, status: str) -> bool:
         try:
+            print("HERE IN UPDATE: ",account_id)
+            print("TRIP ID:C ",trip_id)
             return await self._execute(
                 "UPDATE route_os_trip_assignments SET status=%s WHERE account_id=%s AND id=%s",
                 (status,account_id, trip_id)
@@ -1155,3 +1157,38 @@ class MysqlOperations:
             print("Error updating point status:", err)
             traceback.print_exc()
             return False
+
+    
+    async def select_trips_started(self) -> tuple:
+        try:
+            return await self._fetch(
+                """SELECT
+                        route_trip.id,
+                        route_trip.account_id,
+                        route_trip.vehicle_name,
+                        route_trip.vehicle_plate,
+                        route_trip.status,
+                        route_os.id as 'route_id',
+                        route_os.client_name,
+                        route_os.client_id,
+                        route_trip.driver_id
+                    FROM route_os_trip_assignments AS route_trip
+                    LEFT JOIN routeos_os_routes AS route_os
+                        ON route_trip.route_id = route_os.id
+                    WHERE route_trip.status NOT IN ('completed');
+                    """
+            )
+        except Exception as err:
+            print("Error selecting trips started:", err)
+            return ()
+    
+    
+    async def select_trips_not_started(self) -> tuple:
+            try:
+                return await self._fetch(
+                    """SELECT * FROM route_os_trip_assignments where status ="scheduled";
+                        """
+                )
+            except Exception as err:
+                print("Error selecting trips not started:", err)
+                return ()
